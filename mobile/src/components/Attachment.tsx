@@ -18,7 +18,7 @@ export function Attachment({ file, onBoard = false }: { file: HomeworkFile; onBo
   if (file.type === 'image') {
     return (
       <Press onPress={() => open(file.url)} scale={0.985} accessibilityRole="imagebutton" accessibilityLabel="Biriktirilgan rasmni ochish" style={{ marginTop: space.md }}>
-        <Photo uri={thumb(file.url)} width="100%" height={150} radius={radius.small} />
+        <Photo uri={thumb(file.url)} width="100%" height={150} radius={radius.small} style={{ borderWidth: 1, borderColor: onBoard ? 'transparent' : colors.rule }} />
       </Press>
     );
   }

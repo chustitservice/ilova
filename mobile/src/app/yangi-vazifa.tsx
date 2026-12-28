@@ -92,7 +92,8 @@ export default function NewHomeworkScreen() {
       const sent = file ? await upload(file) : undefined;
       setProgress(null);
       await teacherApi.addHomework({ className: pair.className, subject: pair.subject, title: title.trim(), description: description.trim() || undefined, dueDate, file: sent });
-      router.back();
+      if (router.canGoBack()) router.back();
+      else router.replace('/oqituvchi/vazifa');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Vazifa saqlanmadi');
       setProgress(null);
