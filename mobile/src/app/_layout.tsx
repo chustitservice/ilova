@@ -4,6 +4,7 @@ import { Stack } from 'expo-router/stack';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PushProvider } from '@/lib/push';
@@ -28,7 +29,8 @@ function RootStack() {
 
   return (
     <>
-      <StatusBar style="dark" />
+      {/* Kirish ekrani tepasi to'q yashil — soat va batareya oq bo'lsin */}
+      <StatusBar style={token ? 'dark' : 'light'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}>
         <Stack.Protected guard={!!token && role === 'parent'}>
           <Stack.Screen name="(tabs)" />
@@ -50,11 +52,13 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <SessionProvider>
-        <PushProvider>
-          <RootStack />
-        </PushProvider>
-      </SessionProvider>
+      <KeyboardProvider>
+        <SessionProvider>
+          <PushProvider>
+            <RootStack />
+          </PushProvider>
+        </SessionProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

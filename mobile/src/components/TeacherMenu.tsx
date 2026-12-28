@@ -1,24 +1,14 @@
-import { Alert, Platform, Pressable } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable } from 'react-native';
 
-import { useSession, useTeacher } from '@/store/session';
+import { useTeacher } from '@/store/session';
 import { Avatar } from './Avatar';
 
-/** O'qituvchi sarlavhasidagi avatar: bosilsa hisobdan chiqish taklif qilinadi. */
+/** O'qituvchi sarlavhasidagi avatar: profil bo'limini ochadi. */
 export function TeacherMenu() {
   const teacher = useTeacher();
-  const { signOut } = useSession();
-  const ask = () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm(`${teacher.fullName}\n\nHisobdan chiqasizmi?`)) signOut();
-      return;
-    }
-    Alert.alert(teacher.fullName, `${teacher.phone}\n\nQayta kirish uchun SMS kod kerak bo‘ladi.`, [
-      { text: 'Bekor qilish', style: 'cancel' },
-      { text: 'Hisobdan chiqish', style: 'destructive', onPress: signOut },
-    ]);
-  };
   return (
-    <Pressable onPress={ask} accessibilityRole="button" accessibilityLabel={`${teacher.fullName}, hisob`} hitSlop={6}>
+    <Pressable onPress={() => router.navigate('/oqituvchi/profil')} accessibilityRole="button" accessibilityLabel={`${teacher.fullName}, profil`} hitSlop={6}>
       {({ pressed }) => <Avatar name={teacher.fullName} size={40} onBoard={pressed} />}
     </Pressable>
   );

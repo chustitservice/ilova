@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "uz.maktab.parent",
-      "versionCode": 2
+      "versionCode": 4
     },
     "web": {
       "output": "single",
@@ -51,6 +51,14 @@
               "arm64-v8a"
             ]
           }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Uy vazifasiga daftar yoki kitob sahifasini suratga olib biriktirish uchun.",
+          "photosPermission": "Uy vazifasiga rasm biriktirish uchun.",
+          "microphonePermission": false
         }
       ]
     ],

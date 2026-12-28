@@ -172,13 +172,16 @@ function ClassJournal({ header, pair, date, kind }: { header: ReactNode; pair: C
     toastTimer.current = setTimeout(() => setToast(null), 6000);
   };
   const snapshot = (ids: string[]): Snapshot => Object.fromEntries(ids.map((id) => [id, gradeOf(id)]));
-  const withBusy = async (ids: string[], fn: () => Promise<void>) => {
+  /** true — bajarildi, false — xato (matni `error` da). */
+  const withBusy = async (ids: string[], fn: () => Promise<void>): Promise<boolean> => {
     setBusyIds(new Set(ids));
     setError(null);
     try {
       await fn();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Saqlanmadi. Qayta urinib ko‘ring.');
+      return false;
     } finally {
       setBusyIds(new Set());
     }
@@ -247,7 +250,7 @@ function ClassJournal({ header, pair, date, kind }: { header: ReactNode; pair: C
     if (!sheet) return;
     const ids = sheet.mode === 'one' ? [sheet.student._id] : [...(selected ?? [])].filter((id) => gradeOf(id));
     setSheetBusy(true);
-    await withBusy(ids, async () => {
+    const ok = await withBusy(ids, async () => {
       await apply(Object.fromEntries(ids.map((id) => [id, { ...gradeOf(id)!, comment: text || undefined }])));
       if (sheet.mode === 'bulk') {
         setSelected(null);
@@ -255,7 +258,7 @@ function ClassJournal({ header, pair, date, kind }: { header: ReactNode; pair: C
       }
     });
     setSheetBusy(false);
-    setSheet(null);
+    if (ok) setSheet(null);
   };
 
   const toggle = (id: string) => setSelected((cur) => {
@@ -355,8 +358,9 @@ function ClassJournal({ header, pair, date, kind }: { header: ReactNode; pair: C
         value={sheetStudent ? sheetGrade?.value : bulkValue}
         initial={sheetStudent ? sheetGrade?.comment ?? '' : ''}
         busy={sheetBusy}
+        error={error}
         onSave={saveComment}
-        onClose={() => setSheet(null)}
+        onClose={() => { setSheet(null); setError(null); }}
       />
     </Screen>
   );

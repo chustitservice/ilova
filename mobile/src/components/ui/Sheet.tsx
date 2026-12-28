@@ -41,7 +41,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const panel = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }));
 
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Animated.View style={[{ position: 'absolute', inset: 0, backgroundColor: 'rgba(8,26,22,0.55)' }, backdrop]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Yopish" />
       </Animated.View>

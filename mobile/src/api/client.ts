@@ -9,10 +9,11 @@ import Constants from 'expo-constants';
 import { addDays, parseYmd, ymd } from '@/lib/time';
 import * as mock from './mock';
 import type {
-  AttendanceDay, BulkGrade, ClassStudent, DayMenu, Grade, Homework, NewGrade, NewHomework, Notice, Parent, Role,
+  AttendanceDay, BulkGrade, ClassStudent, DayMenu, Grade, Homework, LocalFile, NewGrade, NewHomework, Notice, Parent, Role,
   ScheduleDay, Student, Teacher, TeacherDay, TodaySummary,
-  SchoolInfo,
+  SchoolInfo, UploadedFile,
 } from './types';
+import { uploadToCloudinary, type UploadTicket } from './upload';
 
 // Avval .env (EXPO_PUBLIC_API_URL), bo'lmasa app.json -> expo.extra.apiUrl.
 // app.json qiymati har qanday "expo start" bilan telefonga yetib boradi.
@@ -241,6 +242,15 @@ export const teacherApi = {
     return request('/teacher/schedule');
   },
 
+  /** O'qituvchining o'z davomati. month: 0..11 */
+  async attendance(year: number, month: number): Promise<AttendanceDay[]> {
+    if (isDemo) {
+      await wait();
+      return mock.teacherAttendanceMonth(year, month);
+    }
+    return request(`/teacher/attendance?month=${year}-${String(month + 1).padStart(2, '0')}`);
+  },
+
   async students(className: string): Promise<ClassStudent[]> {
     if (isDemo) {
       await wait();
@@ -290,6 +300,16 @@ export const teacherApi = {
       return mock.teacherHomework();
     }
     return request('/teacher/homework');
+  },
+
+  /** Rasm yoki PDF'ni yuklaydi; natijasi addHomework'ga `file` bo'lib beriladi. */
+  async uploadFile(file: LocalFile, onProgress?: (p: number) => void): Promise<UploadedFile> {
+    if (isDemo) {
+      await wait(600);
+      return mock.uploadFile(file);
+    }
+    const ticket = await request<UploadTicket>('/teacher/uploads', { method: 'POST', body: JSON.stringify({ type: file.type }) });
+    return uploadToCloudinary(ticket, file, onProgress);
   },
 
   async addHomework(h: NewHomework): Promise<Homework> {

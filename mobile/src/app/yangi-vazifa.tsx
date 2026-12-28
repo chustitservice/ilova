@@ -1,14 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { teacherApi } from '@/api/client';
+import type { LocalFile, UploadedFile } from '@/api/types';
 import { useQuery } from '@/api/useQuery';
 import { dueLabel } from '@/components/HomeworkCard';
+import { Icon, type IconName } from '@/components/Icon';
+import { Photo } from '@/components/Photo';
 import { StackHeader } from '@/components/StackHeader';
 import { ErrorState, Loading } from '@/components/States';
 import { T } from '@/components/T';
+import { pickFile, type AttachSource } from '@/lib/attach';
 import { classSubjects, nextLessonDate, nextSchoolDays, pairKey, type ClassSubject } from '@/lib/teacher';
 import { ymd } from '@/lib/time';
 import { useTeacher } from '@/store/session';
@@ -21,6 +26,12 @@ const TEMPLATES: { title: string; description: string }[] = [
   { title: 'Yod olish', description: 'Berilgan matn yoki qoidani yod oling.' },
   { title: 'Nazoratga tayyorgarlik', description: 'Shu chorakdagi mavzularni takrorlang, keyingi darsda nazorat ishi.' },
   { title: 'Mustaqil ish', description: 'Mavzu bo‘yicha 3 ta misol yoki savolni o‘zingiz tuzib, yeching.' },
+];
+
+const SOURCES: { source: AttachSource; label: string; icon: IconName }[] = [
+  { source: 'camera', label: 'Suratga olish', icon: 'camera' },
+  { source: 'gallery', label: 'Galereya', icon: 'image' },
+  { source: 'pdf', label: 'PDF', icon: 'file-text' },
 ];
 
 /** O'qituvchi sinfga yangi uy vazifasi beradi. */
@@ -38,6 +49,12 @@ export default function NewHomeworkScreen() {
   const [due, setDue] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [file, setFile] = useState<LocalFile | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  // Yuklangan fayl: vazifa saqlanmay qolsa, qayta urinishda fayl ikkinchi marta yuklanmaydi
+  const uploaded = useRef<{ uri: string; result: UploadedFile } | null>(null);
+
+  const descRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const pair = picked ?? pairs[0] ?? null;
   // Muddat tanlanmagan bo'lsa — shu sinfdagi keyingi dars kuni
@@ -49,16 +66,36 @@ export default function NewHomeworkScreen() {
     return opts.sort();
   }, [suggested]);
 
+  const attach = async (source: AttachSource) => {
+    setError(null);
+    try {
+      const f = await pickFile(source);
+      if (f) setFile(f);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Fayl tanlanmadi');
+    }
+  };
+  const upload = async (f: LocalFile) => {
+    if (uploaded.current?.uri !== f.uri) {
+      setProgress(0);
+      uploaded.current = { uri: f.uri, result: await teacherApi.uploadFile(f, setProgress) };
+    }
+    return uploaded.current.result;
+  };
+
   const submit = async () => {
     if (!pair || !dueDate) return;
     if (title.trim().length < 3) return setError('Vazifa nomini yozing, kamida 3 ta harf.');
     setError(null);
     setBusy(true);
     try {
-      await teacherApi.addHomework({ className: pair.className, subject: pair.subject, title: title.trim(), description: description.trim() || undefined, dueDate });
+      const sent = file ? await upload(file) : undefined;
+      setProgress(null);
+      await teacherApi.addHomework({ className: pair.className, subject: pair.subject, title: title.trim(), description: description.trim() || undefined, dueDate, file: sent });
       router.back();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Vazifa saqlanmadi');
+      setProgress(null);
       setBusy(false);
     }
   };
@@ -66,12 +103,12 @@ export default function NewHomeworkScreen() {
   const input = { fontFamily: fonts.body, fontSize: 16, color: colors.ink, backgroundColor: colors.sheet, borderRadius: radius.block, borderWidth: 1.5, borderColor: colors.rule, paddingHorizontal: space.lg, paddingVertical: space.md } as const;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={{ flex: 1, backgroundColor: colors.paper }}>
       <StackHeader title="Yangi vazifa" close />
       {sched.loading ? <Loading /> : null}
       {sched.error && !sched.data ? <ErrorState message={sched.error} onRetry={sched.retry} /> : null}
       {sched.data ? (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.xl, paddingBottom: insets.bottom + space.xxxl, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+        <KeyboardAwareScrollView bottomOffset={space.xxl} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.xl, paddingBottom: insets.bottom + space.xxxl, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
           <Label>Sinf va fan</Label>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
             {pairs.map((p) => {
@@ -104,9 +141,13 @@ export default function NewHomeworkScreen() {
             placeholderTextColor={colors.mist}
             maxLength={120}
             accessibilityLabel="Vazifa nomi"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => descRef.current?.focus()}
             style={[input, { fontFamily: fonts.bodySemi, borderColor: error && title.trim().length < 3 ? colors.alert : colors.rule }]}
           />
           <TextInput
+            ref={descRef}
             value={description}
             onChangeText={setDescription}
             placeholder="Izoh: qaysi bet, qanday bajarish kerak (ixtiyoriy)"
@@ -116,6 +157,40 @@ export default function NewHomeworkScreen() {
             accessibilityLabel="Vazifa izohi"
             style={[input, { marginTop: space.sm, minHeight: 96, textAlignVertical: 'top' }]}
           />
+
+          <Label>Rasm yoki PDF (ixtiyoriy)</Label>
+          {file ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.sm, paddingRight: space.md, borderRadius: radius.block, backgroundColor: colors.sheet, borderWidth: 1, borderColor: colors.rule }}>
+              {file.type === 'image' ? (
+                <Photo uri={file.uri} size={56} radius={radius.small} label="Tanlangan rasm" />
+              ) : (
+                <View style={{ width: 56, height: 56, borderRadius: radius.small, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="file-text" size={22} color={colors.board} />
+                </View>
+              )}
+              <View style={{ flex: 1 }}>
+                <T v="bodyStrong" numberOfLines={1}>{file.type === 'image' ? 'Rasm' : file.name}</T>
+                <T v="small" c={colors.slate}>{file.size ? `${(file.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB, ` : ''}vazifa bilan yuboriladi</T>
+              </View>
+              <Pressable onPress={() => setFile(null)} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel="Faylni olib tashlash">
+                <Icon name="x" size={18} color={colors.slate} />
+              </Pressable>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', gap: space.xs }}>
+              {SOURCES.map((s) => (
+                <Pressable
+                  key={s.source}
+                  onPress={() => attach(s.source)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 6, paddingVertical: space.md, borderRadius: radius.block, backgroundColor: colors.sheet, borderWidth: 1, borderColor: colors.rule, opacity: pressed ? 0.7 : 1 })}>
+                  <Icon name={s.icon} size={18} color={colors.board} />
+                  <T v="smallStrong">{s.label}</T>
+                </Pressable>
+              ))}
+            </View>
+          )}
 
           <Label>Topshirish muddati</Label>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
@@ -133,16 +208,18 @@ export default function NewHomeworkScreen() {
             disabled={busy || !pair}
             accessibilityRole="button"
             style={({ pressed }) => ({ marginTop: space.xxl, backgroundColor: colors.board, borderRadius: radius.chip, paddingVertical: space.lg, alignItems: 'center', opacity: pressed || busy ? 0.8 : 1 })}>
-            {busy ? <ActivityIndicator color={colors.chalk} /> : <T v="subhead" c={colors.chalk}>Vazifani berish</T>}
+            {busy ? (
+              progress !== null ? <T v="subhead" c={colors.chalk}>Fayl yuklanmoqda, {Math.round(progress * 100)}%</T> : <ActivityIndicator color={colors.chalk} />
+            ) : <T v="subhead" c={colors.chalk}>Vazifani berish</T>}
           </Pressable>
           {pair ? (
             <T v="small" c={colors.mist} style={{ marginTop: space.md, textAlign: 'center' }}>
               {pair.className} sinf ota-onalari vazifani ilovada darhol ko‘radi.
             </T>
           ) : null}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

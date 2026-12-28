@@ -36,15 +36,16 @@ p{margin:0 0 12px}ul{margin:0 0 12px;padding-left:22px}li{margin:6px 0}
 <li><b>Olib ketishga ruxsat berilganlar</b> — ismi, telefon raqami va surati, agar maktab ularni kiritgan bo‘lsa.</li>
 <li><b>Xabarnoma identifikatori va qurilma turi</b> — telefoningizga xabar yuborish uchun, faqat siz ruxsat bersangiz.</li>
 <li><b>Siz kiritgan belgilar</b> — masalan, bajarilgan uy vazifasi. O‘qituvchilar uchun: qo‘yilgan baho, izoh va berilgan vazifa.</li>
+<li><b>O‘qituvchining davomati</b> — maktabga kelish va ketish vaqti. Ilovada uni faqat o‘qituvchining o‘zi ko‘radi.</li>
 </ul>
-<p>Ilova joylashuvingiz, kontaktlaringiz, kamerangiz va fayllaringizdan foydalanmaydi. Unda reklama va reklama kuzatuvi yo‘q.</p>
+<p>Ilova joylashuvingiz va kontaktlaringizdan foydalanmaydi. O‘qituvchi uy vazifasiga rasm yoki PDF biriktirsa, ilova faqat o‘sha paytda va faqat o‘zi tanlagan fayl yoki olgan suratdan foydalanadi. Unda reklama va reklama kuzatuvi yo‘q.</p>
 <h2>Yuz orqali qayd etish</h2>
 <p>Kelish va ketish vaqtini maktab kirishidagi alohida tizim qayd etadi. Ilova yuz tasvirini tahlil qilmaydi va biometrik ma’lumot yig‘maydi, faqat qayd etilgan vaqtni ko‘rsatadi.</p>
 <h2>Ma’lumotlar kimga uzatiladi</h2>
 <p>Ma’lumotlar sotilmaydi va reklama uchun berilmaydi. Ilova ishlashi uchun quyidagi xizmatlardan foydalaniladi:</p>
 <ul>
 <li>MongoDB Atlas — ma’lumotlar bazasi;</li>
-<li>Cloudinary — suratlarni saqlash;</li>
+<li>Cloudinary — suratlar va uy vazifasiga biriktirilgan fayllarni saqlash;</li>
 <li>DevSMS (devsms.uz) — kirish kodini SMS orqali yuborish (telefon raqami va kod);</li>
 <li>Expo va Google Firebase — xabarnomalarni yetkazish (xabar matnida farzand ismi, kelish yoki ketish vaqti, baho yoki vazifa bo‘lishi mumkin).</li>
 </ul>

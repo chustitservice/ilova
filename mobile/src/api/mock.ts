@@ -4,8 +4,9 @@
  */
 import { addDays, parseYmd, toMinutes, ymd } from '@/lib/time';
 import type {
-  AttendanceDay, BulkGrade, ClassStudent, DayMenu, Grade, GradeKind, Homework, Meal, NewGrade, NewHomework, Notice, Parent,
+  AttendanceDay, BulkGrade, ClassStudent, DayMenu, Grade, GradeKind, Homework, LocalFile, Meal, NewGrade, NewHomework, Notice, Parent,
   ScheduleBlock, ScheduleDay, Student, Teacher, TeacherDay, TeacherLesson,
+  UploadedFile,
 } from './types';
 
 // ---------- yordamchi: aniq (deterministik) tasodif ----------
@@ -371,6 +372,29 @@ export function teacherSchedule(): TeacherDay[] {
   });
 }
 
+/** O'qituvchining o'z davomati: kechikish birinchi darsga qarab. */
+export function teacherAttendanceMonth(year: number, month: number, now = new Date()): AttendanceDay[] {
+  const sched = teacherSchedule();
+  const last = new Date(year, month + 1, 0).getDate();
+  return Array.from({ length: last }, (_, i): AttendanceDay => {
+    const d = new Date(year, month, i + 1);
+    const date = ymd(d);
+    const lesson = sched.find((x) => x.weekday === d.getDay())?.lessons[0];
+    if (date > ymd(now)) return { date, status: 'future' };
+    if (!lesson) return { date, status: 'holiday' };
+    const rnd = seeded('tatt' + date);
+    const r = rnd();
+    const isToday = date === ymd(now);
+    if (r < 0.05 && !isToday) return { date, status: 'absent' };
+    const late = r < 0.13 && !isToday;
+    const inMin = toMinutes(lesson.start) + (late ? 3 + Math.floor(rnd() * 12) : -10 - Math.floor(rnd() * 25));
+    const outMin = 15 * 60 + Math.floor(rnd() * 60);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    if (isToday && nowMin < inMin) return { date, status: 'future' };
+    return { date, status: late ? 'late' : 'present', inAt: at(d, inMin), outAt: isToday && nowMin < outMin ? undefined : at(d, outMin) };
+  });
+}
+
 const FIRST = ['Aziza', 'Bekzod', 'Diyora', 'Javohir', 'Kamila', 'Laziz', 'Mohinur', 'Nodir', 'Oydin', 'Sardor', 'Shahzoda', 'Temur', 'Umida', 'Xurshid', 'Zarina', 'Asilbek'];
 const LAST = ['Abdullayev', 'Ergashev', 'Hasanov', 'Ismoilov', 'Jo‘rayev', 'Mirzayev', 'Nazarov', 'Olimov', 'Qosimov', 'Rahimov', 'Sobirov', 'Tursunov'];
 
@@ -433,8 +457,11 @@ export function teacherHomework(now = new Date()): Homework[] {
     .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
 }
 
-export function addHomework(h: NewHomework, now = new Date()): Homework {
-  const hw: Homework = { ...h, _id: `th${Date.now()}`, date: ymd(now), teacher: teacher.fullName, mine: true };
+/** Demo: fayl hech qayerga ketmaydi, telefondagi nusxasi ko'rsatiladi. */
+export const uploadFile = (f: LocalFile): UploadedFile => ({ type: f.type, publicId: f.uri, version: 0, signature: '' });
+
+export function addHomework({ file, ...h }: NewHomework, now = new Date()): Homework {
+  const hw: Homework = { ...h, ...(file ? { file: { url: file.publicId, type: file.type } } : {}), _id: `th${Date.now()}`, date: ymd(now), teacher: teacher.fullName, mine: true };
   createdHomework.unshift(hw);
   return hw;
 }

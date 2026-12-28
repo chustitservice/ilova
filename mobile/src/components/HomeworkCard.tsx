@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import type { Homework } from '@/api/types';
 import { addDays, parseYmd, shortDate, WEEKDAYS, ymd } from '@/lib/time';
 import { colors, radius, space } from '@/theme/tokens';
+import { Attachment } from './Attachment';
 import { Icon } from './Icon';
 import { T } from './T';
 import { Press } from './ui/Press';
@@ -76,6 +77,7 @@ export function HomeworkCard({
         </View>
         <T v="bodyStrong" c={c.title} style={{ marginTop: 2, textDecorationLine: done ? 'line-through' : 'none' }}>{hw.title}</T>
         {hw.description ? <T c={c.sub} style={{ marginTop: 2 }}>{hw.description}</T> : null}
+        {hw.file ? <Attachment file={hw.file} onBoard={onBoard} /> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs, marginTop: space.sm }}>
           <Icon name="clock" size={12} color={overdue ? c.bad : c.faint} />
           <T v="small" c={overdue ? c.bad : c.sub} style={{ flexShrink: 1 }}>

@@ -138,6 +138,31 @@ export interface SchoolInfo {
 }
 
 /** Uy vazifasi — sinfga beriladi. */
+/** Vazifaga biriktirilgan fayl (Cloudinary). */
+export interface HomeworkFile {
+  url: string;
+  type: 'image' | 'pdf';
+}
+
+/** Telefonda tanlangan, hali yuklanmagan fayl. */
+export interface LocalFile {
+  uri: string;
+  name: string;
+  type: HomeworkFile['type'];
+  mime: string;
+  size?: number;
+  /** Faqat vebda. */
+  web?: Blob;
+}
+
+/** Cloudinary qabul qilgan fayl: server `signature` orqali tekshiradi. */
+export interface UploadedFile {
+  type: HomeworkFile['type'];
+  publicId: string;
+  version: number;
+  signature: string;
+}
+
 export interface Homework {
   _id: ID;
   className: string;
@@ -147,6 +172,7 @@ export interface Homework {
   date: string; // berilgan kun, YYYY-MM-DD
   dueDate: string; // topshirish muddati, YYYY-MM-DD
   teacher: string;
+  file?: HomeworkFile;
   /** Faqat o'qituvchi ilovada bergan vazifani o'chira oladi. */
   mine?: boolean;
   /** Ota-ona "bajarildi" deb belgilagan (MongoDB, app_hwdone). */
@@ -209,4 +235,5 @@ export interface NewHomework {
   title: string;
   description?: string;
   dueDate: string;
+  file?: UploadedFile;
 }

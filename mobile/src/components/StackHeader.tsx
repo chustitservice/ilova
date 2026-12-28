@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, space } from '@/theme/tokens';
@@ -10,9 +10,11 @@ import { Press } from './ui/Press';
 /** Ichki ekran sarlavhasi: chapda dumaloq "orqaga" (yoki "yopish") tugmasi, o'rtada sarlavha. */
 export function StackHeader({ title, close = false }: { title: string; close?: boolean }) {
   const insets = useSafeAreaInsets();
+  // iOS'da modal varaq soat ostidan boshlanadi; Android'da u butun ekranni egallaydi
+  const top = close && Platform.OS === 'ios' ? space.lg : Math.max(insets.top, space.lg);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
-    <View style={{ paddingTop: (close ? space.lg : insets.top) + space.sm, backgroundColor: colors.paper }}>
+    <View style={{ paddingTop: top + space.sm, backgroundColor: colors.paper }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.xl, paddingBottom: space.lg, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
         <Press
           onPress={back}

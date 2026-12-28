@@ -3,14 +3,14 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { teacherApi } from '@/api/client';
-import type { TeacherDay, TeacherLesson } from '@/api/types';
+import type { AttendanceDay, TeacherDay, TeacherLesson } from '@/api/types';
 import { useQuery } from '@/api/useQuery';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Empty, ErrorState, Loading } from '@/components/States';
 import { T } from '@/components/T';
 import { TeacherMenu } from '@/components/TeacherMenu';
-import { addDays, durationLabel, greeting, minutesNow, toMinutes, WEEKDAYS, WEEKDAYS_SHORT } from '@/lib/time';
+import { addDays, durationLabel, greeting, hhmm, minutesNow, toMinutes, WEEKDAYS, WEEKDAYS_SHORT, ymd } from '@/lib/time';
 import { useNow } from '@/lib/useNow';
 import { useTeacher } from '@/store/session';
 import { colors, fonts, radius, space } from '@/theme/tokens';
@@ -21,6 +21,12 @@ export default function TeacherScheduleScreen() {
   const todayWd = now.getDay();
   const [wd, setWd] = useState(todayWd >= 1 && todayWd <= 6 ? todayWd : 1);
   const q = useQuery(`tsched:${teacher._id}`, () => teacherApi.schedule());
+  const att = useQuery(`tatt:${teacher._id}:${now.getFullYear()}-${now.getMonth()}`, () => teacherApi.attendance(now.getFullYear(), now.getMonth()));
+  const attToday = att.data?.find((d) => d.date === ymd(now));
+  const refresh = () => {
+    q.refresh();
+    att.refresh();
+  };
   const days = q.data ?? [];
   const lessons = days.find((d) => d.weekday === wd)?.lessons ?? [];
   const hasSaturday = days.some((d) => d.weekday === 6 && d.lessons.length);
@@ -50,9 +56,10 @@ export default function TeacherScheduleScreen() {
   );
 
   return (
-    <Screen title="Jadvalim" below={tabs} right={<TeacherMenu />} refreshing={q.refreshing} onRefresh={q.refresh}>
+    <Screen title="Jadvalim" below={tabs} right={<TeacherMenu />} refreshing={q.refreshing} onRefresh={refresh}>
       {q.loading ? <Loading /> : null}
       {q.error && !q.data ? <ErrorState message={q.error} onRetry={q.retry} /> : null}
+      {isToday ? <TodayAttendance day={attToday} /> : null}
       {q.data && isToday ? <NowCard days={days} now={now} /> : null}
       {q.data ? (
         <T v="small" c={colors.slate} style={{ marginTop: space.sm, marginBottom: space.lg }}>
@@ -69,6 +76,32 @@ export default function TeacherScheduleScreen() {
         </T>
       ) : null}
     </Screen>
+  );
+}
+
+/** Bugun qachon kelgani va ketgani. Darssiz kunda yozuv ham bo'lmasa — ko'rinmaydi. */
+function TodayAttendance({ day }: { day?: AttendanceDay }) {
+  if (!day || day.status === 'holiday') return null;
+  const late = day.status === 'late';
+  const title = day.inAt
+    ? `Bugun ${hhmm(day.inAt)} da keldingiz`
+    : day.status === 'nodata' ? 'Bugun Face ID’dan ma’lumot kelmagan' : 'Bugun hali qayd etilmagansiz';
+  const sub = [late ? 'Birinchi darsga kechikdingiz' : null, day.outAt ? `${hhmm(day.outAt)} da ketdingiz` : null].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      onPress={() => router.navigate('/oqituvchi/davomat')}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${sub ? `${sub}. ` : ''}Davomatni ochish`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.xs, marginBottom: space.sm, padding: space.md, borderRadius: radius.block, backgroundColor: colors.sheet, borderWidth: 1, borderColor: colors.rule, opacity: pressed ? 0.8 : 1 })}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: late ? colors.sunSoft : day.inAt ? colors.leafSoft : colors.paper }}>
+        <Icon name="log-in" size={16} color={late ? colors.sunInk : day.inAt ? colors.leafInk : colors.slate} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <T v="bodyStrong">{title}</T>
+        {sub ? <T v="small" c={late ? colors.sunInk : colors.slate}>{sub}</T> : null}
+      </View>
+      <Icon name="chevron-right" size={18} color={colors.mist} />
+    </Pressable>
   );
 }
 

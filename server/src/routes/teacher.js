@@ -6,10 +6,12 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 
+import { filesConfigured, uploadTicket, verifiedFile } from '../files.js';
+import { allow } from '../rateLimit.js';
 import { studentById, ymd } from '../repo.js';
 import {
-  GRADE_KINDS, addHomework, classGrades, classStudents, removeGrade, removeHomework, saveGrade, teacherByPhone,
-  teacherHomework, teacherSchedule, teaches, toTeacherDto,
+  GRADE_KINDS, addHomework, classGrades, classStudents, removeGrade, removeHomework, saveGrade, teacherAttendanceMonth,
+  teacherByPhone, teacherHomework, teacherSchedule, teaches, toTeacherDto,
 } from '../teacherRepo.js';
 
 export const teacherRouter = Router();
@@ -56,6 +58,13 @@ teacherRouter.put('/recent-comments', async (req, res) => {
 
 teacherRouter.get('/schedule', async (req, res) => {
   res.json(await teacherSchedule(req.teacher));
+});
+
+/** GET /api/teacher/attendance?month=2026-12 — faqat token egasining o'z davomati */
+teacherRouter.get('/attendance', async (req, res) => {
+  const month = String(req.query.month ?? '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ message: 'month YYYY-MM ko‘rinishida bo‘lishi kerak' });
+  res.json(await teacherAttendanceMonth(req.teacher, month));
 });
 
 teacherRouter.get('/classes/:className/students', async (req, res) => {
@@ -125,7 +134,19 @@ teacherRouter.get('/homework', async (req, res) => {
   res.json(await teacherHomework(req.teacher));
 });
 
-/** POST /api/teacher/homework { className, subject, title, description?, dueDate } */
+/** POST /api/teacher/uploads { type: 'image'|'pdf' } — faylni to'g'ridan-to'g'ri Cloudinary'ga yuklash uchun ruxsat */
+teacherRouter.post('/uploads', (req, res) => {
+  if (!filesConfigured()) {
+    console.error('[fayl] CLOUDINARY_* sozlanmagan.');
+    return res.status(503).json({ message: 'Fayl biriktirish hozircha ishlamayapti. Vazifani faylsiz bering yoki ma’muriyatga murojaat qiling.' });
+  }
+  if (!allow(`upload:${req.teacher.phone}`, 60, 60 * 60_000)) return res.status(429).json({ message: 'Fayllar ko‘p yuklandi. Birozdan keyin urinib ko‘ring.' });
+  const ticket = uploadTicket(req.body?.type);
+  if (!ticket) return res.status(400).json({ message: 'Faqat rasm yoki PDF biriktirish mumkin.' });
+  res.json(ticket);
+});
+
+/** POST /api/teacher/homework { className, subject, title, description?, dueDate, file?: { type, publicId, version, signature } } */
 teacherRouter.post('/homework', async (req, res) => {
   const className = str(req.body?.className, 20);
   const subject = str(req.body?.subject, 100);
@@ -137,7 +158,9 @@ teacherRouter.post('/homework', async (req, res) => {
   }
   if (dueDate < ymd(new Date())) return res.status(400).json({ message: 'Topshirish muddati o‘tgan kun bo‘lishi mumkin emas.' });
   if (!(await teaches(req.teacher, className, subject))) return res.status(403).json({ message: 'Siz bu sinfda bu fandan dars bermaysiz.' });
-  res.json(await addHomework(req.teacher, { className, subject, title, description, dueDate }));
+  const file = req.body?.file ? verifiedFile(req.body.file) : undefined;
+  if (file === null) return res.status(400).json({ message: 'Biriktirilgan fayl tasdiqlanmadi. Uni qayta tanlang.' });
+  res.json(await addHomework(req.teacher, { className, subject, title, description, dueDate, file }));
 });
 
 teacherRouter.delete('/homework/:id', async (req, res) => {

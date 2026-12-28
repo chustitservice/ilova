@@ -15,7 +15,7 @@ const { ObjectId } = mongoose.Types;
 
 const pad = (n) => String(n).padStart(2, '0');
 export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const toMin = (t) => {
+export const toMin = (t) => {
   const [h, m] = String(t).split(':').map(Number);
   return h * 60 + (m || 0);
 };
@@ -119,26 +119,30 @@ export async function studentById(id) {
 const hikIds = (s) => [s.hikvisionEmployeeId, ...(s.alternateHikvisionIds ?? [])].filter(Boolean);
 
 // ---------- davomat ----------
+/** Bir kunlik yozuvdan kelish va ketish. Chiqib, yana kirgan bo'lsa — hali ketmagan hisoblanadi. */
+export function arrivalOf(rec) {
+  const ev = [...(rec.events ?? [])].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+  const ins = ev.filter((e) => e.type === 'IN');
+  const outs = ev.filter((e) => e.type === 'OUT');
+  const first = ins[0] ?? ev[0];
+  const lastIn = ins.at(-1);
+  const lastOut = outs.at(-1);
+  const out = lastOut && (!lastIn || new Date(lastOut.timestamp) > new Date(lastIn.timestamp)) ? lastOut : null;
+  return {
+    firstTime: rec.firstCheckIn ?? first?.time,
+    inAt: first ? new Date(first.timestamp).toISOString() : undefined,
+    outAt: out ? new Date(out.timestamp).toISOString() : undefined,
+  };
+}
+
 function dayFromRecord(date, rec, { today, late, hasData }) {
   const d = new Date(date + 'T00:00:00');
   const wd = d.getDay();
   if (wd === 0 || wd === 6) return { date, status: 'holiday' };
   if (date > today) return { date, status: 'future' };
   if (rec) {
-    const ev = [...(rec.events ?? [])].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-    const ins = ev.filter((e) => e.type === 'IN');
-    const outs = ev.filter((e) => e.type === 'OUT');
-    const first = ins[0] ?? ev[0];
-    const lastIn = ins.at(-1);
-    const lastOut = outs.at(-1);
-    const out = lastOut && (!lastIn || new Date(lastOut.timestamp) > new Date(lastIn.timestamp)) ? lastOut : null;
-    const firstTime = rec.firstCheckIn ?? first?.time;
-    return {
-      date,
-      status: firstTime && toMin(firstTime) > toMin(late) ? 'late' : 'present',
-      inAt: first ? new Date(first.timestamp).toISOString() : undefined,
-      outAt: out ? new Date(out.timestamp).toISOString() : undefined,
-    };
+    const { firstTime, inAt, outAt } = arrivalOf(rec);
+    return { date, status: firstTime && toMin(firstTime) > toMin(late) ? 'late' : 'present', inAt, outAt };
   }
   if (date === today) return { date, status: 'future' };
   // Shu kuni maktab bo'yicha umuman yozuv bo'lmasa — qurilma ishlamagan, "kelmadi" demaymiz

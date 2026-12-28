@@ -1,13 +1,14 @@
 /**
  * O'qituvchi ilovasi va uy vazifalari uchun ma'lumotlar.
  *
- * O'qish: CRM'ning employees / people (o'qituvchi telefoni), schedules, students, homeworks.
+ * O'qish: CRM'ning employees / people (o'qituvchi telefoni), attendances (o'z davomati), schedules, students, homeworks.
  * Yozish: faqat ilovaning o'z kolleksiyalari — app_grades va app_homeworks.
  * CRM kolleksiyalariga hech narsa yozilmaydi (repo.js dagi qoida saqlanadi).
  */
 import mongoose from 'mongoose';
 
-import { memberClassesOf, scheduleClassOf, splitName, ymd } from './repo.js';
+import { destroyFile, fileDto } from './files.js';
+import { arrivalOf, memberClassesOf, scheduleClassOf, splitName, toMin, ymd } from './repo.js';
 
 const col = (name) => mongoose.connection.db.collection(name);
 const { ObjectId } = mongoose.Types;
@@ -35,9 +36,10 @@ export async function teacherByPhone(phone) {
   const re = phoneRe(phone);
   if (!re) return null;
   const q = { phone: re, role: { $ne: 'student' } };
+  const projection = { name: 1, role: 1, status: 1, hikvisionEmployeeId: 1 };
   const [emps, people] = await Promise.all([
-    col('employees').find(q, { projection: { name: 1, role: 1, status: 1 } }).toArray(),
-    col('people').find(q, { projection: { name: 1, role: 1, status: 1 } }).toArray(),
+    col('employees').find(q, { projection }).toArray(),
+    col('people').find(q, { projection }).toArray(),
   ]);
   const docs = [...emps, ...people].filter((d) => d.name && d.status !== 'inactive' && d.status !== 'fired');
   if (!docs.length) return null;
@@ -45,7 +47,11 @@ export async function teacherByPhone(phone) {
   const names = [...new Set(docs.map((d) => d.name.trim()))];
   const lessons = await col('schedules').countDocuments({ $or: [{ teacherId: { $in: ids } }, { teacherName: { $in: names } }] });
   if (!lessons && !docs.some((d) => d.role === 'teacher')) return null;
-  const teacher = { _id: String(docs[0]._id), fullName: fullName(docs[0].name), phone, ids, names };
+  // Raqamda boshqa xodim ham tursa, uning davomati aralashmasin — faqat shu ismdagi kartalar
+  const own = docs.filter((d) => d.name.trim() === docs[0].name.trim());
+  const hikIds = [...new Set(own.map((d) => d.hikvisionEmployeeId).filter(Boolean))];
+  const hikNames = [...new Set(own.flatMap((d) => [d.name, d.name.trim()]))];
+  const teacher = { _id: String(docs[0]._id), fullName: fullName(docs[0].name), phone, ids, names, hikIds, hikNames };
   teacherCache.set(phone, { at: Date.now(), teacher });
   return teacher;
 }
@@ -68,6 +74,52 @@ export async function teacherSchedule(t) {
     });
   }
   return [...days.entries()].map(([weekday, lessons]) => ({ weekday, lessons }));
+}
+
+// ---------- o'qituvchining o'z davomati ----------
+/**
+ * Bitta kun holati. Kechikish umumiy chegara bilan emas, o'sha kungi birinchi dars bilan o'lchanadi.
+ * firstLesson: "08:30" yoki undefined (darsi yo'q); schoolDay: o'sha kuni qurilmadan o'quvchilar yozuvi kelgan;
+ * since: o'qituvchining eng birinchi yozuvi sanasi — undan oldingi kunlar "kelmadi" emas.
+ */
+export function teacherDayStatus(date, rec, { now, firstLesson, schoolDay, since }) {
+  const today = ymd(now);
+  if (date > today) return { date, status: 'future' };
+  if (rec) {
+    const { firstTime, inAt, outAt } = arrivalOf(rec);
+    const late = firstLesson && firstTime && toMin(firstTime) > toMin(firstLesson);
+    return { date, status: late ? 'late' : 'present', inAt, outAt };
+  }
+  if (!firstLesson) return { date, status: 'holiday' };
+  if (date === today) return { date, status: !schoolDay && now.getHours() >= 9 ? 'nodata' : 'future' };
+  if (!schoolDay || !since || date < since) return { date, status: 'nodata' };
+  return { date, status: 'absent' };
+}
+
+/** month: "2026-12" */
+export async function teacherAttendanceMonth(t, month, now = new Date()) {
+  const [y, m] = month.split('-').map(Number);
+  const dates = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+  const range = { $gte: dates[0], $lte: dates.at(-1) };
+  // Qurilma raqami boshqa xodimga qayta berilishi mumkin — ism ham mos kelishi shart
+  const mine = { hikvisionEmployeeId: { $in: t.hikIds }, name: { $in: t.hikNames }, role: { $ne: 'student' } };
+  const [records, schoolDays, first, lessons] = await Promise.all([
+    col('attendances').find({ ...mine, date: range }).toArray(),
+    col('attendances').distinct('date', { role: 'student', date: range }),
+    col('attendances').findOne(mine, { sort: { date: 1 }, projection: { date: 1 } }),
+    col('schedules').find(scheduleQuery(t), { projection: { day: 1, startTime: 1 } }).toArray(),
+  ]);
+  const firstLesson = new Map(); // hafta kuni -> eng erta dars
+  for (const l of lessons) {
+    const cur = firstLesson.get(l.day);
+    if (l.startTime && (!cur || toMin(l.startTime) < toMin(cur))) firstLesson.set(l.day, l.startTime);
+  }
+  return dates.map((date) => teacherDayStatus(date, records.find((r) => r.date === date), {
+    now,
+    firstLesson: firstLesson.get(new Date(date + 'T00:00:00').getDay()),
+    schoolDay: schoolDays.includes(date),
+    since: first?.date,
+  }));
 }
 
 /** O'qituvchi shu sinfda shu fandan dars beradimi (subject berilmasa — shu sinfda biror dars). */
@@ -169,6 +221,7 @@ const appHomeworkDto = (h, mine = false) => ({
   date: h.date,
   dueDate: h.dueDate,
   teacher: h.teacherName ?? '',
+  file: fileDto(h),
   ...(mine ? { mine: true } : {}),
 });
 
@@ -194,6 +247,7 @@ export async function homeworkForClass(studentClass) {
       date: day10(h.date ?? h.createdAt),
       dueDate: day10(h.dueDate ?? h.date),
       teacher: name(h.teacherId),
+      file: fileDto(h),
     })),
     ...app.map((h) => appHomeworkDto(h)),
   ];
@@ -205,7 +259,7 @@ export async function teacherHomework(t) {
   return rows.map((h) => appHomeworkDto(h, true));
 }
 
-export async function addHomework(t, { className, subject, title, description, dueDate }) {
+export async function addHomework(t, { className, subject, title, description, dueDate, file }) {
   const doc = {
     className,
     subject,
@@ -213,6 +267,8 @@ export async function addHomework(t, { className, subject, title, description, d
     description: description || null,
     date: ymd(new Date()),
     dueDate,
+    // CRM'dagi homeworks bilan bir xil maydonlar: fileUrl, filePublicId, fileType
+    ...(file ?? {}),
     teacherKey: t.phone,
     teacherName: t.fullName,
     createdAt: new Date(),
@@ -224,6 +280,8 @@ export async function addHomework(t, { className, subject, title, description, d
 export async function removeHomework(t, id) {
   const raw = String(id).replace(/^app-/, '');
   if (!ObjectId.isValid(raw)) return false;
-  const r = await col('app_homeworks').deleteOne({ _id: new ObjectId(raw), teacherKey: t.phone });
-  return r.deletedCount === 1;
+  const doc = await col('app_homeworks').findOneAndDelete({ _id: new ObjectId(raw), teacherKey: t.phone });
+  if (!doc) return false;
+  destroyFile(doc);
+  return true;
 }

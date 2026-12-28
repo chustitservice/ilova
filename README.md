@@ -47,6 +47,7 @@ Kirish ekranida **O'qituvchi** tanlanadi (telefon + SMS kod). O'qituvchi `employ
 | Ekran | Fayl | Vazifasi |
 |---|---|---|
 | Jadvalim | `src/app/oqituvchi/index.tsx` | O'z dars jadvali, qaysi sinfda qaysi dars; darsni bosish — baho qo'yish |
+| Davomat | `src/app/oqituvchi/davomat.tsx` | O'zining kelish-ketishi, kechikishlari (oylik kalendar) |
 | Baho qo'yish | `src/app/oqituvchi/baho.tsx` | Sinf + fan + kun tanlab, har bir o'quvchiga 1–5 baho va izoh |
 | Vazifalar | `src/app/oqituvchi/vazifa.tsx` | Bergan vazifalari, o'chirish |
 | Yangi vazifa | `src/app/yangi-vazifa.tsx` | Sinf/fan, matn va muddat (standart — keyingi dars kuni) |
@@ -65,6 +66,8 @@ Server maktabning mavjud CRM bazasiga (`attendance_db`) ulanadi va undagi ma'lum
 | Baholar | `grades` (+ o'qituvchi ismi `users` dan) |
 | Dars jadvali | `schedules` |
 | To'lov xabarlari | `invoices` |
+
+O'qituvchining **o'z davomati** `attendances` dan o'qiladi (`GET /api/teacher/attendance`). Kechikish `lateThreshold` bilan emas, o'sha kungi birinchi dars boshlanishi bilan o'lchanadi; darsi yo'q kun "kelmadi" hisoblanmaydi.
 
 O'qituvchi ilovada qo'ygan baholar va bergan vazifalar CRM'ga emas, ilovaning `app_grades` va `app_homeworks` kolleksiyalariga yoziladi. Ota-ona baholar ro'yxatida CRM baholari bilan birga ko'rinadi; vazifalar CRM'dagi `homeworks` bilan birga (oxirgi 30 kun). O'qituvchi faqat jadvalida bor sinf va fan bo'yicha baho qo'ya oladi va vazifa bera oladi (`/api/teacher/*`). Yangi baho va vazifa haqida ota-onaga push yuboriladi.
 
