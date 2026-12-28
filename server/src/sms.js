@@ -18,7 +18,7 @@ export function serviceName(name = '') {
 }
 
 /**
- * Kirish kodini yuboradi. phone: "+998901234567".
+ * Kirish kodini yuboradi. phone: "+998901234567". Natija: { uncertain, id? } — id bilan smsRejected() tekshiradi.
  * SMS aniq ketmagan bo'lsa — throw. Natija noma'lum bo'lsa (ketgan bo'lishi mumkin, pul yechilgan) — { uncertain: true }:
  * kod bekor qilinmaydi va o'zi qayta yuborilmaydi, aks holda ota-onaga ikkita har xil kod borishi mumkin.
  */
@@ -42,9 +42,32 @@ export async function sendOtp(phone, code, school) {
     throw new Error(`DevSMS bilan aloqa yo'q: ${e.message}`);
   }
   const json = await res.json().catch(() => ({}));
-  if (res.ok && json.success) return { uncertain: false };
+  if (res.ok && json.success) return { uncertain: false, id: json.data?.sms_id };
   if (json.charged === true) return { uncertain: true };
   throw new Error(`DevSMS ${res.status}: ${json.error ?? 'noma’lum xato'}`);
+}
+
+/** Holat necha marta va qancha oraliqda so'raladi. Operator javobi odatda 3–4 soniyada keladi. */
+export const poll = { every: 1500, times: 4 };
+
+/**
+ * DevSMS SMSni qabul qilsa ham, operator uni yetkazmasligi mumkin ("failed"). Shu aniq ma'lum bo'lsagina — true.
+ * Yetib borsa darhol, holat noma'lum bo'lsa ~6 soniyadan keyin — false: kirishga to'sqinlik qilmaymiz.
+ */
+export async function smsRejected(id) {
+  if (!id) return false;
+  for (let i = 0; i < poll.times; i++) {
+    await new Promise((r) => setTimeout(r, poll.every));
+    try {
+      const res = await fetch(`${BASE}/sms/status?sms_id=${encodeURIComponent(id)}`, { headers: auth(), signal: AbortSignal.timeout(3000) });
+      const status = (await res.json()).data?.status;
+      if (status === 'failed') return true;
+      if (status === 'delivered') return false;
+    } catch {
+      // holatni bilib bo'lmadi — keyingi urinish
+    }
+  }
+  return false;
 }
 
 /** Kalitni tekshirish: { balance, sms_price, ... } */

@@ -23,8 +23,17 @@ let sms = [];
 let headers;
 /** Keyingi javoblar: [status, tana] yoki throw qilinadigan xato. Bo'sh bo'lsa — muvaffaqiyat. */
 let replies = [];
+/** DevSMS holat so'roviga ketma-ket javoblar. Bo'sh bo'lsa — "delivered". */
+let statuses = [];
+let statusCalls = [];
 globalThis.fetch = async (url, init) => {
   if (!String(url).includes('devsms')) return realFetch(url, init);
+  if (String(url).includes('/sms/status')) {
+    statusCalls.push(String(url));
+    const s = statuses.shift() ?? 'delivered';
+    if (s instanceof Error) throw s;
+    return Response.json({ success: true, data: { status: s } });
+  }
   assert.equal(String(url), 'https://devsms.uz/api/sms/send');
   headers = init.headers;
   sms.push(JSON.parse(init.body));
@@ -34,6 +43,8 @@ globalThis.fetch = async (url, init) => {
 };
 
 const { authRouter } = await import('../src/routes/auth.js');
+const { poll } = await import('../src/sms.js');
+poll.every = 1;
 const { isStaleDoc } = await import('../src/watcher.js');
 const server = express().use(express.json()).use(authRouter).listen(0);
 server.unref();
@@ -41,7 +52,7 @@ const post = async (path, body) => {
   const r = await realFetch(`http://127.0.0.1:${server.address().port}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return { status: r.status, body: await r.json() };
 };
-beforeEach(() => { sms = []; replies = []; });
+beforeEach(() => { sms = []; replies = []; statuses = []; statusCalls = []; });
 
 test('kod SMS bilan ketadi, javobda qaytmaydi va kirish ishlaydi', async () => {
   const r = await post('/otp/request', { phone: '110000001' });
@@ -77,6 +88,21 @@ test('natija noma’lum bo‘lsa (pul yechilgan yoki timeout) kod kuchda qoladi,
     assert.equal(sms.length, 1);
     assert.equal((await post('/otp/verify', { phone, code: sms[0].otp_code })).status, 200);
   }
+});
+
+test('operator yetkazmasa ilovaga aytiladi', async () => {
+  statuses = ['sent', 'failed'];
+  const r = await post('/otp/request', { phone: '110000009' });
+  assert.equal(r.status, 422);
+  assert.match(r.body.message, /yetib bormadi/);
+  assert.deepEqual(statusCalls, Array(2).fill('https://devsms.uz/api/sms/status?sms_id=1'));
+});
+
+test('holat noma’lum bo‘lsa kirishga to‘sqinlik qilinmaydi', async () => {
+  statuses = [new TypeError('fetch failed'), 'sent', 'sent', 'sent'];
+  assert.equal((await post('/otp/request', { phone: '110000010' })).status, 200);
+  assert.equal(statusCalls.length, 4);
+  assert.equal((await post('/otp/verify', { phone: '110000010', code: sms[0].otp_code })).status, 200);
 });
 
 test('SMS sozlanmagan bo‘lsa 503, kod oshkor bo‘lmaydi', async () => {

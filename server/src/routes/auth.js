@@ -8,7 +8,7 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 
 import { allow } from '../rateLimit.js';
-import { sendOtp, smsConfigured } from '../sms.js';
+import { sendOtp, smsConfigured, smsRejected } from '../sms.js';
 import { normalizePhone, settings, splitName, studentsByPhone, toStudentDto } from '../repo.js';
 import { teacherByPhone, toTeacherDto } from '../teacherRepo.js';
 
@@ -77,8 +77,12 @@ authRouter.post('/otp/request', async (req, res) => {
   if (DEV_OTP) return res.json({ ok: true, devCode: code });
   try {
     const { schoolName } = await settings();
-    const { uncertain } = await sendOtp(phone, code, schoolName);
+    const { uncertain, id } = await sendOtp(phone, code, schoolName);
     if (uncertain) console.warn('[SMS] natija noma’lum, SMS yetib borgan bo‘lishi mumkin');
+    if (await smsRejected(id)) {
+      console.error(`[SMS] operator yetkazmadi, sms_id=${id}`);
+      return res.status(422).json({ message: 'SMS bu raqamga yetib bormadi. Raqamni tekshiring yoki boshqa raqam bilan kirish uchun ma’muriyatga murojaat qiling.' });
+    }
   } catch (e) {
     otps.delete(`${role}:${phone}`);
     console.error('[SMS]', e.message);
