@@ -30,9 +30,7 @@ services:
         sync: false
       - key: INGEST_API_KEY
         sync: false
-      - key: ESKIZ_EMAIL
-        sync: false
-      - key: ESKIZ_PASSWORD
+      - key: DEVSMS_TOKEN
         sync: false
       - key: REVIEW_PHONE
         sync: false

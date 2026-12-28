@@ -80,7 +80,7 @@ npm run dev
 
 `npm run inspect` buyrug'i bazadagi kolleksiyalar tuzilishini ko'rsatadi (faqat o'qiydi).
 
-Ishlab chiqish rejimida (`NODE_ENV` production emas) SMS kod kirish ekranida ko'rsatiladi. Ishlab chiqarishda `server/src/routes/auth.js` dagi `sendSms` funksiyasiga Eskiz.uz ulanadi.
+`npm run dev` da SMS kod kirish ekranida ko'rsatiladi. `npm start` da kod DevSMS (devsms.uz) orqali yuboriladi: `server/src/sms.js`.
 
 > Shaxsga doir ma'lumotlar to'g'risidagi qonunga ko'ra, O'zbekiston fuqarolarining ma'lumotlari O'zbekiston hududida saqlanishi kerak. Hozirgi Atlas klasteri AWS us-east-1 da joylashgan.
 
@@ -113,14 +113,14 @@ Telefonda ishga tushirish uchun:
 
 ## Keyingi bosqichlar
 
-1. SMS provayder (Eskiz.uz) — `server/src/routes/auth.js` dagi `sendSms`.
+1. SMS: `server/.env` ga `DEVSMS_TOKEN` qo'ying va `npm run sms` bilan tekshiring.
 2. Telegram bot — ilovani o'rnatmagan ota-onalar uchun.
 3. To'lovlar (Payme, Click).
 4. Ilova ikonkasi va splash rasmi (hozir Expo standart rasmlari turibdi), so'ng `eas build` orqali App Store va Google Play'ga joylash.
 
 ## Internetga va Play Market'ga chiqarish
 
-**Server.** Faqat `npm start` bilan ishga tushiring: `npm run dev` kirish kodini javobda ochiq qaytaradi. Kerakli `.env` qatorlari `server/.env.example` oxirida: SMS (Eskiz), do'kon tekshiruvchisi, proksi, aloqa. Maxfiylik siyosati: `https://<domen>/maxfiylik`. Testlar: `npm test`.
+**Server.** Faqat `npm start` bilan ishga tushiring: `npm run dev` kirish kodini javobda ochiq qaytaradi. Kerakli `.env` qatorlari `server/.env.example` oxirida: SMS (DevSMS, tekshirish: `npm run sms`), do'kon tekshiruvchisi, proksi, aloqa. Maxfiylik siyosati: `https://<domen>/maxfiylik`. Testlar: `npm test`.
 
 **Ilova.** Production build `EXPO_PUBLIC_API_URL` (https) bo'lmasa to'xtaydi. Bir marta sozlanadi:
 

@@ -8,8 +8,8 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 
 import { allow } from '../rateLimit.js';
-import { otpText, sendSms, smsConfigured } from '../sms.js';
-import { normalizePhone, splitName, studentsByPhone, toStudentDto } from '../repo.js';
+import { sendOtp, smsConfigured } from '../sms.js';
+import { normalizePhone, settings, splitName, studentsByPhone, toStudentDto } from '../repo.js';
 import { teacherByPhone, toTeacherDto } from '../teacherRepo.js';
 
 export const authRouter = Router();
@@ -66,7 +66,7 @@ authRouter.post('/otp/request', async (req, res) => {
   }
   if (!DEV_OTP) {
     if (!smsConfigured()) {
-      console.error('[SMS] ESKIZ_EMAIL / ESKIZ_PASSWORD sozlanmagan — kod yuborib bo‘lmaydi.');
+      console.error('[SMS] DEVSMS_TOKEN sozlanmagan — kod yuborib bo‘lmaydi.');
       return res.status(503).json({ message: 'SMS xizmati hozircha ishlamayapti. Ma’muriyatga murojaat qiling.' });
     }
     if (!allow(`otp1:${phone}`, 1, MIN)) return res.status(429).json({ message: 'Kod hozirgina yuborildi. Yangisini bir daqiqadan keyin so‘rang.' });
@@ -76,7 +76,9 @@ authRouter.post('/otp/request', async (req, res) => {
   otps.set(`${role}:${phone}`, { code, expiresAt: Date.now() + 5 * MIN, attempts: 0 });
   if (DEV_OTP) return res.json({ ok: true, devCode: code });
   try {
-    await sendSms(phone, otpText(code));
+    const { schoolName } = await settings();
+    const { uncertain } = await sendOtp(phone, code, schoolName);
+    if (uncertain) console.warn('[SMS] natija noma’lum, SMS yetib borgan bo‘lishi mumkin');
   } catch (e) {
     otps.delete(`${role}:${phone}`);
     console.error('[SMS]', e.message);

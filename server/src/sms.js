@@ -1,44 +1,56 @@
 /**
- * SMS yuborish — Eskiz.uz (notify.eskiz.uz).
- * .env: ESKIZ_EMAIL, ESKIZ_PASSWORD, ESKIZ_FROM (tasdiqlangan yuboruvchi nomi, standart 4546).
- * Matn shabloni Eskiz kabinetida oldindan tasdiqlangan bo'lishi kerak, aks holda SMS rad etiladi.
+ * SMS yuborish — DevSMS (https://devsms.uz/docs/api).
+ * .env: DEVSMS_TOKEN — kabinetdagi "API kalitlari" sahifasidan.
+ * Universal OTP ishlatiladi: matn operatorda oldindan tasdiqlangan, shablon kerak emas.
+ * Ota-onaga boradigan matn: "MyService tizimi: <maktab> xizmatiga kirish uchun tasdiqlash kodi: 1234"
  */
-const BASE = 'https://notify.eskiz.uz/api';
-const TIMEOUT = 10_000;
-let token = null;
+const BASE = 'https://devsms.uz/api';
+const TIMEOUT = 15_000;
+const TEMPLATE_LOGIN = 4; // "tizimga kirish"
 
-export const smsConfigured = () => !!(process.env.ESKIZ_EMAIL && process.env.ESKIZ_PASSWORD);
+export const smsConfigured = () => !!process.env.DEVSMS_TOKEN;
+const auth = () => ({ Authorization: `Bearer ${process.env.DEVSMS_TOKEN}` });
 
-/** Eskiz'da tasdiqlatiladigan matn. O'zgartirilsa, shablonni qayta tasdiqlatish kerak. */
-export const otpText = (code) => `Maktab ilovasiga kirish kodi: ${code}`;
-
-async function login() {
-  const res = await fetch(`${BASE}/auth/login`, {
-    method: 'POST',
-    body: new URLSearchParams({ email: process.env.ESKIZ_EMAIL, password: process.env.ESKIZ_PASSWORD }),
-    signal: AbortSignal.timeout(TIMEOUT),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.data?.token) throw new Error(`Eskiz: kirib bo'lmadi (${res.status})`);
-  token = json.data.token;
+/** DevSMS qoidasi: 2–50 belgi, faqat harf, raqam, bo'shliq, nuqta va tire. */
+export function serviceName(name = '') {
+  const s = String(name).replace(/[^\p{L}\p{N} .-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 50).trim();
+  return s.length >= 2 ? s : 'Maktab';
 }
 
-/** phone: "+998901234567". Xato bo'lsa — throw. Kod va to'liq raqam logga yozilmaydi. */
-export async function sendSms(phone, text) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (!token) await login();
-    const res = await fetch(`${BASE}/message/sms/send`, {
+/**
+ * Kirish kodini yuboradi. phone: "+998901234567".
+ * SMS aniq ketmagan bo'lsa — throw. Natija noma'lum bo'lsa (ketgan bo'lishi mumkin, pul yechilgan) — { uncertain: true }:
+ * kod bekor qilinmaydi va o'zi qayta yuborilmaydi, aks holda ota-onaga ikkita har xil kod borishi mumkin.
+ */
+export async function sendOtp(phone, code, school) {
+  let res;
+  try {
+    res = await fetch(`${BASE}/sms/send`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: new URLSearchParams({ mobile_phone: phone.replace(/\D/g, ''), message: text, from: process.env.ESKIZ_FROM || '4546' }),
+      headers: { ...auth(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone: phone.replace(/\D/g, ''),
+        type: 'universal_otp',
+        template_type: TEMPLATE_LOGIN,
+        service_name: serviceName(school),
+        otp_code: code,
+      }),
       signal: AbortSignal.timeout(TIMEOUT),
     });
-    if (res.ok) return;
-    // Token 30 kunda eskiradi — bir marta qayta kiramiz
-    if (res.status === 401 && attempt === 0) {
-      token = null;
-      continue;
-    }
-    throw new Error(`Eskiz: SMS yuborilmadi (${res.status})`);
+  } catch (e) {
+    if (e.name === 'TimeoutError') return { uncertain: true };
+    throw new Error(`DevSMS bilan aloqa yo'q: ${e.message}`);
   }
+  const json = await res.json().catch(() => ({}));
+  if (res.ok && json.success) return { uncertain: false };
+  if (json.charged === true) return { uncertain: true };
+  throw new Error(`DevSMS ${res.status}: ${json.error ?? 'noma’lum xato'}`);
+}
+
+/** Kalitni tekshirish: { balance, sms_price, ... } */
+export async function smsBalance() {
+  const res = await fetch(`${BASE}/balance`, { headers: auth(), signal: AbortSignal.timeout(TIMEOUT) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.success) throw new Error(`DevSMS ${res.status}: ${json.error ?? 'noma’lum xato'}`);
+  return json.data;
 }

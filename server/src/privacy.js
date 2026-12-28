@@ -45,7 +45,7 @@ p{margin:0 0 12px}ul{margin:0 0 12px;padding-left:22px}li{margin:6px 0}
 <ul>
 <li>MongoDB Atlas — ma’lumotlar bazasi;</li>
 <li>Cloudinary — suratlarni saqlash;</li>
-<li>Eskiz.uz — kirish kodini SMS orqali yuborish (telefon raqami va kod);</li>
+<li>DevSMS (devsms.uz) — kirish kodini SMS orqali yuborish (telefon raqami va kod);</li>
 <li>Expo va Google Firebase — xabarnomalarni yetkazish (xabar matnida farzand ismi, kelish yoki ketish vaqti, baho yoki vazifa bo‘lishi mumkin).</li>
 </ul>
 <h2>Saqlash va himoya</h2>
