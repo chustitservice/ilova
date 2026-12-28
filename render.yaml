@@ -1,0 +1,42 @@
+# Render Blueprint: dashboard -> New -> Blueprint -> shu repo.
+# sync: false qiymatlarni Render so'raydi, ular repoga yozilmaydi.
+services:
+  - type: web
+    name: maktab-api
+    runtime: node
+    region: frankfurt
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Tashkent
+      - key: TRUST_PROXY
+        value: 1
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # Push kuzatuvi. "on" qilinsa, ota-onalarga haqiqiy xabarlar ketadi
+      - key: WATCH
+        value: "off"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: INGEST_API_KEY
+        sync: false
+      - key: ESKIZ_EMAIL
+        sync: false
+      - key: ESKIZ_PASSWORD
+        sync: false
+      - key: REVIEW_PHONE
+        sync: false
+      - key: REVIEW_CODE
+        sync: false
+      - key: PRIVACY_CONTACT
+        sync: false

@@ -1,0 +1,18 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.pem
+*.jks
+*.keystore
+*.p8
+*.p12
+*service-account*.json
+*-firebase-adminsdk-*.json
+.DS_Store
+*.log
+
+# Faqat shu kompyuter uchun
+.claude/
+design-backups/
+CRM_ADMIN_PROMPT.md
